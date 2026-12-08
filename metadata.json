@@ -1,0 +1,6 @@
+{
+  "name": "QualiControl — Gestão e Apontamento de Qualidade",
+  "description": "Sistema responsivo de controle de qualidade com apontamento de defeitos em tempo real, cadastros editáveis, análises visuais, insights e exportação para PDF e Excel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

@@ -1,0 +1,326 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        (request.auth.token.email != null && request.auth.token.email == 'sgq@vickytex.com.br') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isPublicEmailDomain(domain) {
+      return domain in [
+        'gmail.com',
+        'googlemail.com',
+        'outlook.com',
+        'hotmail.com',
+        'live.com',
+        'msn.com',
+        'yahoo.com',
+        'yahoo.com.br',
+        'icloud.com',
+        'me.com',
+        'proton.me',
+        'protonmail.com',
+        'uol.com.br',
+        'bol.com.br',
+        'terra.com.br'
+      ];
+    }
+
+    function isValidOrgDomain(domain) {
+      return domain is string && domain.size() <= 100 && (
+        domain == '' ||
+        (
+          request.auth.token.email != null &&
+          request.auth.token.email.split('@').size() == 2 &&
+          request.auth.token.email.split('@')[1] == domain &&
+          !isPublicEmailDomain(domain)
+        )
+      );
+    }
+
+    function canAccessRecord(data) {
+      return isVerified() && (
+        data.ownerId == request.auth.uid ||
+        (
+          data.orgDomain != '' &&
+          request.auth.token.email != null &&
+          request.auth.token.email.split('@').size() == 2 &&
+          request.auth.token.email.split('@')[1] == data.orgDomain &&
+          !isPublicEmailDomain(data.orgDomain)
+        )
+      );
+    }
+
+    function isValidSeverity(sev) {
+      return sev in ['critico', 'maior', 'menor'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidDefectType(data) {
+      return data.keys().hasAll([
+          'ownerId', 'orgDomain', 'name', 'category', 'severity',
+          'description', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'orgDomain', 'name', 'category', 'severity',
+          'description', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidOrgDomain(data.orgDomain) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        isValidSeverity(data.severity) &&
+        data.description is string && data.description.size() <= 200 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(data) {
+      return data.keys().hasAll([
+          'ownerId', 'orgDomain', 'name', 'code', 'segment',
+          'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'orgDomain', 'name', 'code', 'segment',
+          'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidOrgDomain(data.orgDomain) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.code is string && data.code.size() <= 30 &&
+        data.segment is string && data.segment.size() <= 60 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'ownerId', 'orgDomain', 'name', 'sku', 'line',
+          'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'orgDomain', 'name', 'sku', 'line',
+          'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidOrgDomain(data.orgDomain) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.sku is string && data.sku.size() <= 40 &&
+        data.line is string && data.line.size() <= 60 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDefectLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'orgDomain', 'inspectorName', 'dateStr',
+          'productId', 'productName', 'supplierId', 'supplierName',
+          'defectTypeId', 'defectName', 'defectCategory', 'severity',
+          'quantity', 'inspectedQty', 'batchCode', 'color', 'size',
+          'disposition', 'inspectionGroupId', 'notes', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'orgDomain', 'inspectorName', 'dateStr',
+          'productId', 'productName', 'supplierId', 'supplierName',
+          'defectTypeId', 'defectName', 'defectCategory', 'severity',
+          'quantity', 'inspectedQty', 'batchCode', 'color', 'size',
+          'disposition', 'inspectionGroupId', 'notes', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidOrgDomain(data.orgDomain) &&
+        data.inspectorName is string && data.inspectorName.size() >= 1 && data.inspectorName.size() <= 80 &&
+        data.dateStr is string && data.dateStr.size() == 10 && data.dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isValidId(data.productId) &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 100 &&
+        isValidId(data.supplierId) &&
+        data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 100 &&
+        isValidId(data.defectTypeId) &&
+        data.defectName is string && data.defectName.size() >= 1 && data.defectName.size() <= 80 &&
+        data.defectCategory is string && data.defectCategory.size() >= 1 && data.defectCategory.size() <= 40 &&
+        isValidSeverity(data.severity) &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 100000 &&
+        data.inspectedQty is int && data.inspectedQty >= 0 && data.inspectedQty <= 1000000 &&
+        data.batchCode is string && data.batchCode.size() <= 40 &&
+        data.color is string && data.color.size() <= 60 &&
+        data.size is string && data.size.size() <= 20 &&
+        data.disposition in ['segunda', 'lavacao', 'conserto', 'nao_informada'] &&
+        data.inspectionGroupId is string && data.inspectionGroupId.size() <= 64 &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.status in ['aberto', 'em_tratativa', 'resolvido'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 1 && data.email.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /defectTypes/{defectTypeId} {
+      allow get: if isValidId(defectTypeId) && canAccessRecord(existing());
+      allow list: if canAccessRecord(existing());
+      allow create: if isVerified() &&
+        isValidId(defectTypeId) &&
+        isValidDefectType(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(defectTypeId) &&
+        isValidDefectType(incoming()) &&
+        canAccessRecord(existing()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().orgDomain == existing().orgDomain &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'severity', 'description', 'active', 'updatedAt']) ||
+          isAdmin()
+        );
+      allow delete: if isValidId(defectTypeId) && canAccessRecord(existing());
+    }
+
+    match /suppliers/{supplierId} {
+      allow get: if isValidId(supplierId) && canAccessRecord(existing());
+      allow list: if canAccessRecord(existing());
+      allow create: if isVerified() &&
+        isValidId(supplierId) &&
+        isValidSupplier(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(supplierId) &&
+        isValidSupplier(incoming()) &&
+        canAccessRecord(existing()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().orgDomain == existing().orgDomain &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'segment', 'active', 'updatedAt']) ||
+          isAdmin()
+        );
+      allow delete: if isValidId(supplierId) && canAccessRecord(existing());
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && canAccessRecord(existing());
+      allow list: if canAccessRecord(existing());
+      allow create: if isVerified() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        canAccessRecord(existing()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().orgDomain == existing().orgDomain &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sku', 'line', 'active', 'updatedAt']) ||
+          isAdmin()
+        );
+      allow delete: if isValidId(productId) && canAccessRecord(existing());
+    }
+
+    match /defectLogs/{logId} {
+      allow get: if isValidId(logId) && canAccessRecord(existing());
+      allow list: if canAccessRecord(existing());
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidDefectLog(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/products/$(incoming().productId)) &&
+        canAccessRecord(get(/databases/$(database)/documents/products/$(incoming().productId)).data) &&
+        exists(/databases/$(database)/documents/suppliers/$(incoming().supplierId)) &&
+        canAccessRecord(get(/databases/$(database)/documents/suppliers/$(incoming().supplierId)).data) &&
+        exists(/databases/$(database)/documents/defectTypes/$(incoming().defectTypeId)) &&
+        canAccessRecord(get(/databases/$(database)/documents/defectTypes/$(incoming().defectTypeId)).data);
+      allow update: if isVerified() &&
+        isValidId(logId) &&
+        isValidDefectLog(incoming()) &&
+        canAccessRecord(existing()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().orgDomain == existing().orgDomain &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().status != 'resolvido' || isAdmin()) &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'quantity', 'inspectedQty', 'batchCode', 'color', 'size', 'disposition', 'updatedAt']) ||
+          isAdmin()
+        );
+      allow delete: if isValidId(logId) && canAccessRecord(existing()) && (existing().status != 'resolvido' || isAdmin());
+    }
+
+    match /users/{userId}/private/profile {
+      allow get: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserPrivateProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserPrivateProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, write: if false;
+    }
+  }
+}
